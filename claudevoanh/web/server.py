@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import re
+import shutil
 import sys
 import uuid
 from datetime import datetime, timezone
@@ -229,11 +230,21 @@ async def hub_health() -> dict[str, Any]:
     return await HubClient().health()
 
 
+def agh_node_command() -> list[str]:
+    configured = load_harness_config().get("node_executable")
+    if configured:
+        return [str(configured)]
+    if shutil.which("mise") and HARNESS_DIR.exists():
+        return ["mise", "exec", "--", "node"]
+    return ["node"]
+
+
 async def node_version() -> str | None:
     try:
         process = await asyncio.create_subprocess_exec(
-            "node",
+            *agh_node_command(),
             "--version",
+            cwd=str(HARNESS_DIR) if HARNESS_DIR.exists() else None,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
@@ -393,9 +404,8 @@ async def run_agh_member(job: dict[str, Any], stage_name: str, member: dict[str,
     env["AGNES_PROFILE"] = "local-dev"
     env["AGNES_LOCALE"] = "zh-CN"
     env["AGH_TELEMETRY_DISABLED"] = "1"
-    node = str(load_harness_config().get("node_executable") or "node")
     command = [
-        node,
+        *agh_node_command(),
         str(HARNESS_DIR / "agnes.mjs"),
         "--cwd",
         str(cwd),
