@@ -24,6 +24,12 @@ function Add-ToPathIfExists([string]$Directory) {
     }
 }
 
+function Refresh-PathFromRegistry {
+    $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $env:Path = $machinePath + ';' + $userPath
+}
+
 function Invoke-Python {
     param([string]$Command, [string[]]$Arguments)
     if ($Command -eq 'py') {
@@ -55,21 +61,22 @@ function Find-Python {
     return $null
 }
 
-function Test-NodeCommand {
-    if (-not (Get-Command node -ErrorAction SilentlyContinue)) { return $false }
-    $version = (& node -p 'process.versions.node') 2>$null
-    if ($LASTEXITCODE -ne 0 -or -not $version) { return $false }
-    $parts = $version -split '\.'
-    $major = [int]$parts[0]
-    $minor = [int]$parts[1]
-    return ($major -gt 24 -or ($major -eq 24 -and $minor -ge 10))
-}
-
 function Invoke-Clone {
-    param([string]$Url, [string]$Destination)
-    if (Test-Path -LiteralPath $Destination) {
+    param([string]$Url, [string]$Destination, [string]$Marker)
+    $markerPath = Join-Path $Destination $Marker
+    if ((Test-Path -LiteralPath $Destination) -and (Test-Path -LiteralPath $markerPath)) {
         Write-Ok "Dépôt déjà présent : $Destination"
         return
+    }
+    if (Test-Path -LiteralPath $Destination) {
+        $backupName = (Split-Path -Leaf $Destination) + '-incomplet-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+        try {
+            Rename-Item -LiteralPath $Destination -NewName $backupName
+            Write-Host "Dossier incomplet déplacé vers $backupName" -ForegroundColor Yellow
+        } catch {
+            Write-Fail "Impossible de préparer $Destination : $($_.Exception.Message)"
+            return
+        }
     }
     try {
         & git clone $Url $Destination
@@ -133,45 +140,32 @@ function Install-HubExecutable {
 
 function Install-Harness {
     $harnessDir = Join-Path $Root 'vendor\agnes-harness'
-    if (-not (Test-Path -LiteralPath (Join-Path $harnessDir 'package.json'))) {
-        Write-Fail 'agnes-harness est absent ; le build AGH sera ignoré.'
+    $runner = Join-Path $harnessDir 'tools\toolchain\run.mjs'
+    if (-not (Test-Path -LiteralPath $runner)) {
+        Write-Fail 'Le dossier agnes-harness est incomplet : tools/toolchain/run.mjs est absent.'
         return
     }
-    if (-not (Test-NodeCommand)) {
-        Write-Host 'Node.js 24.10+ est requis. Tentative avec winget...' -ForegroundColor Yellow
-        winget install OpenJS.NodeJS --accept-package-agreements --accept-source-agreements
-        Add-ToPathIfExists (Join-Path $env:ProgramFiles 'nodejs')
+    if (-not (Get-Command mise -ErrorAction SilentlyContinue)) {
+        Write-Host 'Installation de mise pour le build AGH...' -ForegroundColor Yellow
+        winget install jdx.mise --accept-package-agreements --accept-source-agreements
+        Refresh-PathFromRegistry
+        Add-ToPathIfExists (Join-Path $env:LocalAppData 'mise\bin')
     }
-    if (-not (Test-NodeCommand)) {
-        Write-Fail 'Node.js 24.10+ est introuvable. Installe-le depuis https://nodejs.org/ puis relance install.ps1.'
+    if (-not (Get-Command mise -ErrorAction SilentlyContinue)) {
+        Write-Fail 'mise est requis pour le build AGH. Installe-le avec winget install jdx.mise ou depuis https://mise.jdx.dev/.'
         return
-    }
-    Write-Ok "Node.js compatible : $(& node --version)"
-    if (-not (Get-Command pnpm -ErrorAction SilentlyContinue)) {
-        npm install -g pnpm@10.34.5
-        if ($LASTEXITCODE -ne 0) {
-            Write-Fail "Installation de pnpm impossible (code $LASTEXITCODE)."
-            return
-        }
     }
     Push-Location -LiteralPath $harnessDir
     try {
-        if (Get-Command mise -ErrorAction SilentlyContinue) {
-            & mise trust
-            if ($LASTEXITCODE -ne 0) { throw "mise trust a échoué (code $LASTEXITCODE)" }
-            & mise install
-            if ($LASTEXITCODE -ne 0) { throw "mise install a échoué (code $LASTEXITCODE)" }
-            & mise exec -- node tools/toolchain/run.mjs install --frozen-lockfile
-            if ($LASTEXITCODE -ne 0) { throw "Installation des dépendances AGH a échoué (code $LASTEXITCODE)" }
-            & mise exec -- node tools/toolchain/run.mjs --filter '@agnes/cli' build:local
-            if ($LASTEXITCODE -ne 0) { throw "Build AGH a échoué (code $LASTEXITCODE)" }
-        } else {
-            & node tools/toolchain/run.mjs install --frozen-lockfile
-            if ($LASTEXITCODE -ne 0) { throw "Installation des dépendances AGH a échoué (code $LASTEXITCODE). Pour le build source officiel, installe aussi mise." }
-            & node tools/toolchain/run.mjs --filter '@agnes/cli' build:local
-            if ($LASTEXITCODE -ne 0) { throw "Build AGH a échoué (code $LASTEXITCODE). Pour le build source officiel, installe aussi mise." }
-        }
-        Write-Ok 'Agnes Harness compilé.'
+        & mise trust
+        if ($LASTEXITCODE -ne 0) { throw "mise trust a échoué (code $LASTEXITCODE)" }
+        & mise install
+        if ($LASTEXITCODE -ne 0) { throw "mise install a échoué (code $LASTEXITCODE)" }
+        & mise exec -- node tools/toolchain/run.mjs install --frozen-lockfile
+        if ($LASTEXITCODE -ne 0) { throw "Installation des dépendances AGH a échoué (code $LASTEXITCODE)" }
+        & mise exec -- node tools/toolchain/run.mjs --filter '@agnes/cli' build:local
+        if ($LASTEXITCODE -ne 0) { throw "Build AGH a échoué (code $LASTEXITCODE)" }
+        Write-Ok 'Agnes Harness compilé avec le Node épinglé par mise.'
     } catch {
         Write-Fail $_.Exception.Message
     } finally {
@@ -185,6 +179,7 @@ try {
     $pythonCommand = Find-Python
     if (-not $pythonCommand) {
         winget install Python.Python.3.12 --accept-package-agreements --accept-source-agreements
+        Refresh-PathFromRegistry
         $pythonCommand = Find-Python
     }
     if ($pythonCommand) {
@@ -198,6 +193,7 @@ try {
         Write-Ok "Git : $(git --version)"
     } else {
         winget install Git.Git --accept-package-agreements --accept-source-agreements
+        Refresh-PathFromRegistry
         Add-ToPathIfExists (Join-Path $env:ProgramFiles 'Git\cmd')
         Add-ToPathIfExists (Join-Path ${env:ProgramFiles(x86)} 'Git\cmd')
         if (Get-Command git -ErrorAction SilentlyContinue) {
@@ -215,9 +211,9 @@ try {
     Write-Ok 'Arborescence créée.'
 
     Write-Step 'Clonage des dépôts externes'
-    Invoke-Clone 'https://github.com/liem0352/agnes-hub-go' (Join-Path $Root 'vendor\agnes-hub-go')
-    Invoke-Clone 'https://github.com/AgnesAI-Labs/agnes-harness' (Join-Path $Root 'vendor\agnes-harness')
-    Invoke-Clone 'https://github.com/Ralpberry-Labs/claude-code-agents' (Join-Path $Root 'agents-src\claude-code-agents')
+    Invoke-Clone 'https://github.com/liem0352/agnes-hub-go' (Join-Path $Root 'vendor\agnes-hub-go') 'main.go'
+    Invoke-Clone 'https://github.com/AgnesAI-Labs/agnes-harness' (Join-Path $Root 'vendor\agnes-harness') 'tools\toolchain\run.mjs'
+    Invoke-Clone 'https://github.com/Ralpberry-Labs/claude-code-agents' (Join-Path $Root 'agents-src\claude-code-agents') 'agents\architect.md'
 
     Write-Step 'Préparation d’agnes-hub-go'
     Install-HubExecutable

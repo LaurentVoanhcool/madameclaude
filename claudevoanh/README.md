@@ -13,7 +13,7 @@ Tous les services écoutent sur **127.0.0.1**. L’application n’expose aucun 
 - Windows 10 ou 11.
 - Python 3.10 ou supérieur.
 - Git.
-- Node.js 24.10 ou supérieur pour AGH. Le dépôt AGH utilise aussi une version Node épinglée avec `mise` pour son build source.
+- `mise` pour AGH : l’installateur tente de l’installer avec `winget install jdx.mise`. AGH utilise alors son Node.js 24.20.0 épinglé.
 - Go est facultatif : il sert uniquement à compiler le hub si l’exécutable Windows ne peut pas être téléchargé.
 
 L’installateur tente d’installer les dépendances manquantes avec `winget`. Si `winget` est absent ou si l’installation automatique échoue, les liens de téléchargement sont affichés.
@@ -97,9 +97,9 @@ Le mode live appelle une vraie completion `agnes-auto` et consomme donc des quot
 - **Port 4142 ou 5000 déjà utilisé** : arrête l’instance précédente ou change le port dans `config/hub.local.json` puis redémarre.
 - **Hub hors ligne** : vérifie que `vendor/agnes-hub-go/agnes-hub-go.exe` existe et que la fenêtre du hub ne montre pas d’erreur de port.
 - **Authentification du hub refusée** : vérifie `admin_password` dans `config/hub.local.json`.
-- **AGH non prêt** : vérifie Node.js 24.10+, `pnpm`, le build `vendor/agnes-harness/packages/cli/dist/local/agnes.mjs` et les messages de `install.ps1`.
+- **AGH non prêt** : vérifie que `mise` est installé, que le build `vendor/agnes-harness/packages/cli/dist/local/agnes.mjs` existe et les messages de `install.ps1`. Un dossier AGH incomplet est automatiquement renommé avec le suffixe `-incomplet-` avant un nouveau clone.
 - **AGH demande un compte de modèle** : suis la configuration OpenAI-compatible décrite plus haut.
-- **Un clone externe a échoué** : l’installateur continue les autres étapes. Vérifie la connexion et relance `install.ps1` ; les dossiers déjà présents ne sont pas clonés une seconde fois.
+- **Un clone externe a échoué** : l’installateur continue les autres étapes. Vérifie la connexion et relance `install.ps1`. Si un dossier existe mais est incomplet, il est sauvegardé avec le suffixe `-incomplet-` avant un nouveau clone.
 - **Réponse AGH incomplète ou worktree** : les sessions AGH peuvent utiliser leurs propres règles d’isolation. Vérifie les journaux dans `logs/` et les fichiers produits dans `workspace/agents/`.
 
 ## Arborescence
