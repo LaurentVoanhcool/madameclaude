@@ -1,0 +1,12 @@
+{
+  "provider": "openai-compatible",
+  "base_url": "http://127.0.0.1:4142/v1",
+  "api_key": "sk-agnes-xxxx",
+  "model": "agnes-auto",
+  "home": ".agh-home",
+  "profile": "local-dev",
+  "port": 4180,
+  "workspace": "workspace",
+  "max_members_per_stage": 4,
+  "fan_out_default": 16
+}

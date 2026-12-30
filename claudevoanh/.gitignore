@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+vendor/
+agents-src/
+.agh-home/
+logs/
+workspace/agents/
+workspace/subagents/*.md
+!workspace/subagents/coder.md
+config/*.local.json
+config/runtime.json
+config/keys.txt
+.DS_Store

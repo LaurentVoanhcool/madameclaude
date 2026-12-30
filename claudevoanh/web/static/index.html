@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ClaudeVoanh — ateliers multi-agents</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; background: #0d1117; color: #e6edf3; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px; }
+    main { max-width: 1180px; margin: auto; }
+    h1 { margin: 0 0 6px; font-size: 28px; }
+    h2 { margin-top: 0; font-size: 19px; }
+    p { color: #9da7b3; line-height: 1.5; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
+    .card { background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 18px; margin-bottom: 18px; }
+    .wide { grid-column: 1 / -1; }
+    label { display: block; margin: 12px 0 6px; font-weight: 600; }
+    textarea, input, select { width: 100%; background: #0d1117; color: #e6edf3; border: 1px solid #30363d; border-radius: 8px; padding: 10px; font: inherit; }
+    textarea { resize: vertical; font-family: ui-monospace, monospace; }
+    button { background: #238636; color: white; border: 0; border-radius: 8px; padding: 10px 16px; font-weight: 700; cursor: pointer; margin-top: 12px; }
+    button.secondary { background: #30363d; }
+    button:disabled { opacity: .55; cursor: wait; }
+    .row { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
+    .row > div { flex: 1; min-width: 160px; }
+    .status { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    .status div { background: #0d1117; border-radius: 8px; padding: 10px; }
+    .status small { display: block; color: #9da7b3; margin-bottom: 4px; }
+    .online { color: #3fb950; }
+    .offline { color: #f85149; }
+    .log { height: 220px; overflow: auto; background: #0d1117; border: 1px solid #30363d; border-radius: 8px; padding: 10px; font: 13px/1.45 ui-monospace, monospace; white-space: pre-wrap; }
+    .muted { color: #9da7b3; }
+    .error { color: #f85149; }
+    .success { color: #3fb950; }
+    a { color: #58a6ff; }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; background: #21262d; font-size: 12px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>ClaudeVoanh</h1>
+  <p>Rotation des clés Agnes, orchestration AGH et revue de code — services limités à 127.0.0.1.</p>
+
+  <div class="grid">
+    <section class="card wide" aria-labelledby="keys-title">
+      <h2 id="keys-title">Clés API Agnes</h2>
+      <p>Colle une clé par ligne. Les lignes vides sont ignorées. Les clés sont masquées dans l’interface et dans les journaux.</p>
+      <label for="keys-input">Tes clés</label>
+      <textarea id="keys-input" rows="10" cols="60" placeholder="Collez ici vos 10 clés Agnes, une par ligne. Format : cpk-xxxxx ou sk-xxxxx"></textarea>
+      <button id="save-keys" type="button">Enregistrer les clés</button>
+      <p id="key-summary" class="muted">Chargement…</p>
+      <div id="key-list" class="log" aria-live="polite"></div>
+    </section>
+
+    <section class="card" aria-labelledby="workflow-title">
+      <h2 id="workflow-title">Workflow de développement</h2>
+      <label for="task-input">Tâche à réaliser</label>
+      <textarea id="task-input" rows="5" placeholder="Crée une API REST en 3 modules : auth, users, products"></textarea>
+      <div class="row">
+        <div>
+          <label for="agent-count">Sous-agents parallèles</label>
+          <select id="agent-count">
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3" selected>3</option>
+            <option value="4">4</option>
+            <option value="5">5</option>
+            <option value="6">6</option>
+            <option value="7">7</option>
+            <option value="8">8</option>
+            <option value="9">9</option>
+            <option value="10">10</option>
+          </select>
+        </div>
+      </div>
+      <button id="run-workflow" type="button">Lancer le workflow</button>
+      <p id="workflow-status" class="muted">Aucun workflow lancé.</p>
+      <div id="workflow-log" class="log" aria-live="polite"></div>
+    </section>
+
+    <section class="card" aria-labelledby="status-title">
+      <h2 id="status-title">État du système</h2>
+      <div class="status">
+        <div><small>Hub Agnes</small><strong id="hub-status">…</strong></div>
+        <div><small>Clés actives / stockées</small><strong id="active-keys">…</strong></div>
+        <div><small>Agnes Harness</small><strong id="harness-status">…</strong></div>
+        <div><small>Ports</small><strong id="ports-status">…</strong></div>
+      </div>
+      <p class="muted">Hub : <a href="http://127.0.0.1:4142/console" target="_blank" rel="noreferrer">console 4142</a><br>AGH : <a href="http://127.0.0.1:4180/" target="_blank" rel="noreferrer">interface 4180</a></p>
+      <button id="refresh-status" class="secondary" type="button">Actualiser</button>
+    </section>
+
+    <section class="card wide" aria-labelledby="execution-title">
+      <h2 id="execution-title">Journal des exécutions</h2>
+      <p class="muted">Les événements sont horodatés en UTC. Les clés ne sont jamais affichées en clair.</p>
+      <div id="execution-log" class="log" aria-live="polite"></div>
+    </section>
+  </div>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>
